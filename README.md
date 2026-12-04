@@ -46,7 +46,16 @@ El archivo `render.yaml` ya describe el servicio (sin dependencias, disco persis
 3. Al terminar, Render muestra la URL (algo como `https://evacuacion-server.onrender.com`). Probala: `<URL>/api/info` debe responder `{"app":"evacuacion",...}`.
 4. Poné esa URL en `static/config.js` (`window.EVAC_API`) y hacé push: GitHub Pages se actualiza solo.
 
-**Costo y plan:** la base de datos necesita un disco persistente, y Render solo lo ofrece en planes de pago. El plan gratuito duerme el servicio tras un rato sin uso (la alarma tardaría en llegar) y pierde los datos al reiniciar, así que no sirve para esta app.
+**Plan gratuito (el que trae `render.yaml`):** sirve para pruebas y simulacros. El servicio se duerme tras ~15 min sin tráfico (la primera alarma tarda ~30-60 s) y la base SQLite se borra en cada reinicio o deploy, así que hay que volver a registrarse. Para que no se duerma, un monitor gratuito (p. ej. UptimeRobot) que consulte `<URL>/api/info` cada 5 minutos.
+
+**Uso real:** en `render.yaml` poné `plan: starter`, `EVAC_DB=/var/data/evac.db` y agregá un disco persistente:
+```yaml
+    disk:
+      name: evac-data
+      mountPath: /var/data
+      sizeGB: 1
+```
+(Render solo ofrece discos en planes de pago.) Alternativa gratuita y persistente: una VM "Always Free" de Oracle Cloud con el `Dockerfile`.
 
 **Otros hostings:** hay un `Dockerfile` (puerto `PORT`, base en `/data`, montá ahí un volumen). Para un servidor propio alcanza con `python server.py` detrás de Caddy/Nginx con HTTPS.
 
