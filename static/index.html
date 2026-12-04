@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1b3f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Evacuación</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.1.0/index.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ============ Registro + permisos ============ -->
+<section id="onboard" class="screen" hidden>
+  <div class="card">
+    <div class="logo"><i data-lucide="siren" class="i"></i></div>
+    <h1>Plan de Evacuación</h1>
+    <div id="ob-step1">
+      <p class="muted">Registrate una sola vez. Si alguien te tiene a su cargo con tu mismo nombre, se vincula solo para no contarte dos veces.</p>
+      <label>Nombre y apellido<input id="ob-name" autocomplete="name" maxlength="60" placeholder="Ej: Ana Pérez"></label>
+      <label>Teléfono (opcional)<input id="ob-phone" type="tel" autocomplete="tel" maxlength="20" placeholder="Para reconocerte si reinstalás"></label>
+      <label>Código de líder / administrador (opcional)<input id="ob-code" autocomplete="off" maxlength="40" placeholder="Solo líderes de evacuación"></label>
+      <button id="ob-go" class="btn primary big">Continuar</button>
+      <p id="ob-err" class="err"></p>
+    </div>
+    <div id="ob-step2" hidden>
+      <p class="muted">Para que la alarma funcione como corresponde, aceptá estos permisos. <b>Hacelo ahora, con la app abierta.</b></p>
+      <ul class="perms">
+        <li><button class="btn" data-perm="sound"><i data-lucide="volume-2" class="i"></i>Sonido de alarma</button><span id="p-sound">pendiente</span></li>
+        <li><button class="btn" data-perm="notif"><i data-lucide="bell" class="i"></i>Notificaciones</button><span id="p-notif">pendiente</span></li>
+        <li><button class="btn" data-perm="geo"><i data-lucide="map-pin" class="i"></i>Ubicación (GPS)</button><span id="p-geo">pendiente</span></li>
+        <li><button class="btn" data-perm="mic"><i data-lucide="mic" class="i"></i>Micrófono (radio)</button><span id="p-mic">pendiente</span></li>
+        <li><button class="btn" data-perm="guard"><i data-lucide="shield" class="i"></i>Modo guardia</button><span id="p-guard">pendiente</span></li>
+      </ul>
+      <p class="muted small">Modo guardia: mantiene la app despierta en segundo plano. En Android, además, desactivá el ahorro de batería para esta app.</p>
+      <button id="ob-install" class="btn" hidden><i data-lucide="smartphone" class="i"></i>Instalar en la pantalla de inicio</button>
+      <p id="ob-ios" class="muted small" hidden>En iPhone: Compartir → “Agregar a pantalla de inicio”, y abrila desde ahí.</p>
+      <button id="ob-enter" class="btn primary big">Entrar</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ App ============ -->
+<main id="app" hidden>
+  <header id="top">
+    <div class="top-row">
+      <div class="brand"><span class="brand-ic"><i data-lucide="siren" class="i"></i></span><b>Evacuación</b><span id="state" class="state">En espera</span></div>
+      <div id="batt" class="small-pill" title="Batería"><i data-lucide="battery" class="i"></i><span id="batt-n">--</span></div>
+      <div id="conn" class="dot off" title="Conexión"></div>
+    </div>
+    <div class="counters">
+      <div class="cnt ok"><b id="c-safe">0</b><small>A salvo</small></div>
+      <div class="cnt bad"><b id="c-unsafe">0</b><small>Sin salvar</small></div>
+      <div class="cnt neutral"><b id="c-total">0</b><small>Total</small></div>
+    </div>
+    <div class="prog"><i id="prog-bar"></i></div>
+  </header>
+  <div id="banner" hidden></div>
+
+  <section id="tab-map" class="tab active">
+    <div id="map"></div>
+    <div id="routebar" hidden></div>
+    <button id="locate" class="fab small" title="Centrar en mi ubicación"><i data-lucide="locate" class="i"></i></button>
+    <button id="sos" class="fab sos"><i data-lucide="siren" class="i"></i><span>ALARMA</span></button>
+  </section>
+
+  <section id="tab-people" class="tab">
+    <div class="pad">
+      <div id="ledby"></div>
+      <div class="row"><button id="me-safe" class="btn primary big"></button></div>
+      <div id="lead-box" class="leader-only">
+        <h2>Mis personas a cargo</h2>
+        <p class="muted small">Personas sin celular que dependen de vos. Si luego instalan la app con su nombre, se vinculan solas.</p>
+        <form id="dep-form" class="row">
+          <input id="dep-name" list="dep-list" placeholder="Nombre de la persona" maxlength="60" autocomplete="off">
+          <datalist id="dep-list"></datalist>
+          <button class="btn"><i data-lucide="plus" class="i"></i>Agregar</button>
+        </form>
+        <div id="dep-list-box"></div>
+        <button id="dep-all" class="btn"><i data-lucide="circle-check" class="i"></i>Todos mis a cargo están a salvo conmigo</button>
+      </div>
+      <h2>Todos <span id="people-n"></span></h2>
+      <input id="people-filter" placeholder="Buscar…" autocomplete="off">
+      <div id="people-list"></div>
+    </div>
+  </section>
+
+  <section id="tab-chat" class="tab">
+    <div id="chat-log"></div>
+    <form id="chat-form"><input id="chat-input" placeholder="Escribí un mensaje…" maxlength="500" autocomplete="off"><button class="btn primary" title="Enviar"><i data-lucide="send" class="i"></i></button></form>
+  </section>
+
+  <section id="tab-radio" class="tab">
+    <div class="pad center">
+      <h2>Radio (walkie-talkie)</h2>
+      <p class="muted">Mantené apretado para hablar. Soltá para enviar. Todos lo escuchan al instante.</p>
+      <button id="ptt" class="ptt"><i data-lucide="mic" class="i"></i><span>MANTENÉ PARA HABLAR</span></button>
+      <div id="ptt-status" class="muted">&nbsp;</div>
+      <div id="ptt-log"></div>
+    </div>
+  </section>
+
+  <section id="tab-points" class="tab">
+    <div class="pad">
+      <h2>Puntos de encuentro</h2>
+      <div class="leader-only row"><button id="pt-add" class="btn primary"><i data-lucide="plus" class="i"></i>Agregar punto</button></div>
+      <div id="points-list"></div>
+    </div>
+  </section>
+
+  <section id="tab-me" class="tab">
+    <div class="pad">
+      <h2>Yo</h2>
+      <div id="me-info"></div>
+      <h2>Permisos</h2>
+      <ul class="perms" id="me-perms"></ul>
+      <div class="row wrap">
+        <button id="me-test" class="btn"><i data-lucide="volume-2" class="i"></i>Probar sirena</button>
+        <button id="me-install" class="btn" hidden><i data-lucide="smartphone" class="i"></i>Instalar app</button>
+        <button id="me-guard" class="btn"><i data-lucide="shield" class="i"></i>Modo guardia</button>
+      </div>
+      <h2>Cuenta</h2>
+      <div class="row wrap">
+        <button id="me-logout" class="btn"><i data-lucide="log-out" class="i"></i>Cerrar sesión</button>
+        <button id="me-leave" class="btn danger">Darme de baja</button>
+      </div>
+      <p class="muted small">Con el ahorro de batería activado Android puede dormir la app. Poné “Sin restricciones” para esta app en Ajustes → Batería.</p>
+    </div>
+  </section>
+
+  <nav id="nav">
+    <button data-tab="map" class="active"><i data-lucide="map" class="i"></i>Mapa</button>
+    <button data-tab="people"><i data-lucide="users" class="i"></i>Gente</button>
+    <button data-tab="chat"><i data-lucide="message-circle" class="i"></i>Chat<em id="chat-badge" hidden>0</em></button>
+    <button data-tab="radio"><i data-lucide="radio" class="i"></i>Radio</button>
+    <button data-tab="points"><i data-lucide="map-pin" class="i"></i>Puntos</button>
+    <button data-tab="me"><i data-lucide="user" class="i"></i>Yo</button>
+  </nav>
+</main>
+
+<!-- ============ Alarma a pantalla completa ============ -->
+<div id="alarm" hidden>
+  <div class="al-inner">
+    <div class="al-icon" id="al-icon"><i data-lucide="flame" class="i"></i></div>
+    <h1 id="al-title">ALARMA</h1>
+    <p id="al-msg"></p>
+    <p id="al-by" class="small"></p>
+    <div id="al-go" class="al-go"></div>
+    <button id="al-map" class="btn light big"><i data-lucide="map" class="i"></i>VER MAPA Y RUTA</button>
+    <button id="al-mute" class="btn ghost"><i data-lucide="volume-x" class="i"></i>Silenciar sirena</button>
+  </div>
+</div>
+
+<dialog id="dlg-alarm">
+  <form method="dialog" id="alarm-form">
+    <h2><i data-lucide="siren" class="i"></i>Activar alarma</h2>
+    <p class="muted small">Sonará en todos los celulares. Usalo solo ante un peligro real o un simulacro.</p>
+    <div id="kinds" class="chips"></div>
+    <input id="alarm-msg" maxlength="200" placeholder="Detalle (dónde, qué ves…)" autocomplete="off">
+    <label class="check"><input type="checkbox" id="alarm-drill"> Es un simulacro</label>
+    <div class="row">
+      <button type="button" class="btn" id="alarm-cancel">Cancelar</button>
+      <button type="submit" class="btn danger big" id="alarm-go">ACTIVAR PARA TODOS</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-point">
+  <form method="dialog" id="point-form">
+    <h2 id="pt-title">Punto de encuentro</h2>
+    <label>Nombre<input id="pt-name" maxlength="60" required></label>
+    <label>Radio (metros) — dentro de este radio cuenta como “a salvo”<input id="pt-radius" type="number" min="5" max="2000" value="40"></label>
+    <label>Nota<input id="pt-note" maxlength="200" placeholder="Ej: Portón 3, frente al estacionamiento"></label>
+    <div class="row"><label>Latitud<input id="pt-lat" type="number" step="any" required></label><label>Longitud<input id="pt-lng" type="number" step="any" required></label></div>
+    <button type="button" class="btn" id="pt-here"><i data-lucide="locate" class="i"></i>Usar mi ubicación actual</button>
+    <div class="row">
+      <button type="button" class="btn danger" id="pt-del" hidden>Eliminar</button>
+      <button type="button" class="btn" id="pt-cancel">Cancelar</button>
+      <button type="submit" class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
