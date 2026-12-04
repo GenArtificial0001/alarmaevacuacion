@@ -1,0 +1,28 @@
+# Blueprint de Render: https://render.com/docs/blueprint-spec
+# El servidor no tiene dependencias (solo librería estándar), por eso no hay "pip install".
+services:
+  - type: web
+    name: evacuacion-server
+    runtime: python
+    # Con disco persistente hace falta un plan de pago. El plan gratuito se duerme y borra la base de datos.
+    plan: starter
+    buildCommand: echo "sin dependencias"
+    startCommand: python server.py
+    healthCheckPath: /api/info
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: EVAC_DB
+        value: /var/data/evac.db
+      # Sitio donde está la app (GitHub Pages). Si servís la app desde este mismo servidor, borrá esta variable.
+      - key: EVAC_CORS_ORIGIN
+        value: https://genartificial0001.github.io
+      # Los códigos se cargan en el panel de Render (no se guardan en el repositorio).
+      - key: EVAC_ADMIN_CODE
+        sync: false
+      - key: EVAC_LEADER_CODE
+        sync: false
+    disk:
+      name: evac-data
+      mountPath: /var/data
+      sizeGB: 1

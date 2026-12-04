@@ -38,6 +38,18 @@ GitHub Pages solo aloja archivos estáticos: sirve la **app** (carpeta `static/`
 
 La app queda en `https://genartificial0001.github.io/alarmaevacuacion/`. Si todo corre en el mismo servidor Python, dejá `EVAC_API` vacío y no hace falta CORS.
 
+## Desplegar el servidor en Render
+El archivo `render.yaml` ya describe el servicio (sin dependencias, disco persistente para la base SQLite y chequeo de salud en `/api/info`).
+
+1. En https://dashboard.render.com: **New → Blueprint**, conectá este repositorio y aceptá el `render.yaml`.
+2. Cuando lo pida, cargá `EVAC_ADMIN_CODE` y `EVAC_LEADER_CODE` con claves tuyas (no se guardan en el repositorio).
+3. Al terminar, Render muestra la URL (algo como `https://evacuacion-server.onrender.com`). Probala: `<URL>/api/info` debe responder `{"app":"evacuacion",...}`.
+4. Poné esa URL en `static/config.js` (`window.EVAC_API`) y hacé push: GitHub Pages se actualiza solo.
+
+**Costo y plan:** la base de datos necesita un disco persistente, y Render solo lo ofrece en planes de pago. El plan gratuito duerme el servicio tras un rato sin uso (la alarma tardaría en llegar) y pierde los datos al reiniciar, así que no sirve para esta app.
+
+**Otros hostings:** hay un `Dockerfile` (puerto `PORT`, base en `/data`, montá ahí un volumen). Para un servidor propio alcanza con `python server.py` detrás de Caddy/Nginx con HTTPS.
+
 ## Limitaciones reales de una web (importante)
 Una PWA **no puede** forzar el sonido si el celular está en silencio, ni garantizar que corra siempre en segundo plano, ni saltarse el ahorro de batería o "No molestar". Lo que sí hace: sirena + vibración + pantalla encendida con la app abierta, "modo guardia" (audio casi inaudible para que el navegador no la duerma) y notificaciones. iPhone es más restrictivo (sin API de batería, sin vibración).
 Para el comportamiento exacto que pedís (sonar en silencio, despertar el equipo, ponerse al frente, correr siempre) el siguiente paso es **envolver esta misma web en una app Android con Capacitor** (servicio en primer plano + notificación de pantalla completa + canal de alarma que pasa por silencio/No molestar). El frontend se reutiliza tal cual.

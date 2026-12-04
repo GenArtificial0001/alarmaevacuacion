@@ -1,0 +1,8 @@
+.git
+.github
+data
+tests
+tools
+__pycache__
+*.md
+render.yaml
