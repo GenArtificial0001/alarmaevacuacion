@@ -101,6 +101,25 @@ class ApiTest(unittest.TestCase):
         # fuera de alarma no se exponen ubicaciones
         self.assertTrue(all(u["lat"] is None for u in self.call("GET", "/api/state", None, ana)[1]["users"]))
 
+    def test_cors(self):
+        origen = "https://ejemplo.github.io"
+
+        def pedir(metodo, origin):
+            req = urllib.request.Request(self.base + "/api/info", method=metodo)
+            if origin:
+                req.add_header("Origin", origin)
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.headers.get("Access-Control-Allow-Origin")
+
+        self.assertEqual(pedir("GET", origen)[1], None)            # sin configurar: no se permite
+        server.CORS_ORIGINS.add(origen)
+        try:
+            self.assertEqual(pedir("GET", origen)[1], origen)
+            self.assertEqual(pedir("OPTIONS", origen), (204, origen))   # preflight
+            self.assertEqual(pedir("GET", "https://otro.com")[1], None)  # otro origen: no
+        finally:
+            server.CORS_ORIGINS.discard(origen)
+
     def test_sin_token(self):
         self.assertEqual(self.call("GET", "/api/state")[0], 401)
 

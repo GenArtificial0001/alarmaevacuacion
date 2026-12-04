@@ -21,6 +21,7 @@ drawIcons();
 const KINDS = {incendio:['flame','Incendio'], derrame:['drop','Derrame'], sismo:['activity','Sismo'], gas:['wind','Fuga de gas'],
                amenaza:['alert','Amenaza'], medica:['heart','Emergencia médica'], otro:['alertc','Otro peligro']};
 const LS = localStorage;
+const API = (window.EVAC_API || '').replace(/\/+$/, '');   // URL del servidor (vacío = mismo sitio); se configura en config.js
 
 const S = {
   token: LS.getItem('evac_token'), me: null, alarm: null, active: null, points: [], users: new Map(),
@@ -52,7 +53,7 @@ const canEdit = () => S.me && (S.me.role === 'leader' || S.me.role === 'admin');
 const meUser = () => S.me && S.users.get(S.me.id);
 
 async function api(method, path, body) {
-  const r = await fetch(path, {
+  const r = await fetch(API + path, {
     method, headers: {'Content-Type': 'application/json', ...(S.token ? {Authorization: 'Bearer ' + S.token} : {})},
     body: method === 'GET' ? undefined : JSON.stringify(body || {}),
   });
@@ -64,7 +65,7 @@ async function api(method, path, body) {
 
 /* ------------------------------------------------------------ arranque */
 async function boot() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (!S.token) return showOnboard();
   try { await loadState(); } catch (e) { if (!S.me) return showOnboard(); }
   startApp();
@@ -111,6 +112,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 function showOnboard() {
   $('app').hidden = true; $('onboard').hidden = false;
   if (/iphone|ipad/i.test(navigator.userAgent)) $('ob-ios').hidden = false;
+  if (!API && location.hostname.endsWith('github.io')) $('ob-err').textContent = 'Esta página todavía no está conectada a un servidor: configuralo en config.js.';
 }
 $('ob-go').onclick = async () => {
   $('ob-err').textContent = '';
@@ -217,14 +219,14 @@ async function notify(title, body, tag, urgent) {
   try {
     const reg = await navigator.serviceWorker.ready;
     reg.showNotification(title, {body, tag, renotify: true, requireInteraction: !!urgent, vibrate: [500, 200, 500, 200, 500],
-      icon: '/icons/icon-192.png', badge: '/icons/icon-192.png'});
+      icon: 'icons/icon-192.png', badge: 'icons/icon-192.png'});
   } catch {}
 }
 
 /* ------------------------------------------------------------ tiempo real (SSE) */
 function connectSSE() {
   if (S.es) S.es.close();
-  const es = S.es = new EventSource('/api/events?token=' + encodeURIComponent(S.token));
+  const es = S.es = new EventSource(API + '/api/events?token=' + encodeURIComponent(S.token));
   es.onopen = () => { setConn(true); if (S.synced) loadState().catch(() => {}); S.synced = true; };
   es.onerror = () => setConn(false);
   es.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch (err) { console.error(err); } };

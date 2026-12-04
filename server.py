@@ -36,6 +36,9 @@ STATIC = BASE / "static"
 DB_PATH = os.environ.get("EVAC_DB", str(BASE / "data" / "evac.db"))
 ADMIN_CODE = os.environ.get("EVAC_ADMIN_CODE", "admin")
 LEADER_CODE = os.environ.get("EVAC_LEADER_CODE", "lider")
+# Orígenes web que pueden usar la API desde otro sitio (p. ej. la app en GitHub Pages).
+# Ejemplo: EVAC_CORS_ORIGIN="https://genartificial0001.github.io"   (varios separados por coma; "*" = cualquiera)
+CORS_ORIGINS = {o.strip().rstrip("/") for o in os.environ.get("EVAC_CORS_ORIGIN", "").split(",") if o.strip()}
 MAX_BODY = 3 * 1024 * 1024
 KINDS = {"incendio", "derrame", "sismo", "gas", "amenaza", "medica", "otro"}
 
@@ -578,11 +581,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
-        for k, v in (extra or {}).items():
+        for k, v in {**self._cors(), **(extra or {})}.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def _cors(self):
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        if not origin or not (origin in CORS_ORIGINS or "*" in CORS_ORIGINS):
+            return {}
+        return {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
+                "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+                "Access-Control-Max-Age": "600"}
+
+    def do_OPTIONS(self):       # preflight de CORS
+        self._send(204, b"", "text/plain")
 
     def _auth(self, query):
         tok = ""
@@ -659,6 +674,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
             self.send_header("X-Accel-Buffering", "no")
             self.send_header("Connection", "keep-alive")
+            for k, v in self._cors().items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(b"retry: 2000\n: ok\n\n")
             self.wfile.flush()

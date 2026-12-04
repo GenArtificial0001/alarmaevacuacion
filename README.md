@@ -29,6 +29,15 @@ Base de datos: `data/evac.db` (SQLite, se crea sola). Cambiar con `EVAC_DB`.
 Hace falta **HTTPS** (GPS, notificaciones e instalación de la PWA lo exigen salvo en `localhost`).
 Lo más simple: correr `python server.py --port 8000` detrás de Caddy, Nginx o un túnel (Cloudflare Tunnel) que ponga el certificado. Para Nginx, desactivar el buffering en `/api/events` (el servidor ya envía `X-Accel-Buffering: no`). Para probar con el celular sin servidor: un túnel HTTPS a tu PC.
 
+## GitHub Pages (la app) + servidor aparte (la lógica)
+GitHub Pages solo aloja archivos estáticos: sirve la **app** (carpeta `static/`) con HTTPS gratis, pero **no puede correr `server.py`**. El servidor va en otro lado (Render, un VPS, etc., con HTTPS).
+
+1. En GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` publica `static/` en cada push.
+2. Subí `server.py` a tu hosting y definí `EVAC_CORS_ORIGIN="https://genartificial0001.github.io"` (el sitio de Pages) además de los códigos de líder/admin.
+3. En `static/config.js` poné la URL del servidor: `window.EVAC_API = "https://tu-servidor.onrender.com";` y hacé push.
+
+La app queda en `https://genartificial0001.github.io/alarmaevacuacion/`. Si todo corre en el mismo servidor Python, dejá `EVAC_API` vacío y no hace falta CORS.
+
 ## Limitaciones reales de una web (importante)
 Una PWA **no puede** forzar el sonido si el celular está en silencio, ni garantizar que corra siempre en segundo plano, ni saltarse el ahorro de batería o "No molestar". Lo que sí hace: sirena + vibración + pantalla encendida con la app abierta, "modo guardia" (audio casi inaudible para que el navegador no la duerma) y notificaciones. iPhone es más restrictivo (sin API de batería, sin vibración).
 Para el comportamiento exacto que pedís (sonar en silencio, despertar el equipo, ponerse al frente, correr siempre) el siguiente paso es **envolver esta misma web en una app Android con Capacitor** (servicio en primer plano + notificación de pantalla completa + canal de alarma que pasa por silencio/No molestar). El frontend se reutiliza tal cual.

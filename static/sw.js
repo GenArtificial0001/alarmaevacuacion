@@ -1,6 +1,6 @@
 /* Service worker: funciona sin conexión y muestra notificaciones de alarma. */
 const CACHE = 'evac-v2', RUNTIME = 'evac-rt-v2';
-const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = ['./', 'style.css', 'config.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -12,10 +12,10 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request, u = new URL(req.url);
-  if (req.method !== 'GET' || u.pathname.startsWith('/api/')) return;
+  if (req.method !== 'GET' || u.pathname.includes('/api/')) return;
   if (u.origin === location.origin) {            // la app: red primero, caché si no hay señal
     e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); return r; })
-      .catch(() => caches.match(req).then(r => r || caches.match('/'))));
+      .catch(() => caches.match(req).then(r => r || caches.match('./'))));
     return;
   }
   if (['unpkg.com', 'openstreetmap.org', 'jsdelivr.net'].some(h => u.hostname.endsWith(h))) {   // Leaflet, Lucide, Inter y mapa: caché + actualización
@@ -31,13 +31,13 @@ self.addEventListener('push', e => {                // para notificaciones push 
   let d = {}; try { d = e.data.json(); } catch {}
   e.waitUntil(self.registration.showNotification(d.title || 'ALARMA DE EVACUACIÓN', {
     body: d.body || 'Abrí la app', tag: 'alarm', renotify: true, requireInteraction: true,
-    vibrate: [500, 200, 500, 200, 500], icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    vibrate: [500, 200, 500, 200, 500], icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
   }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(cs => {
     for (const c of cs) if ('focus' in c) return c.focus();
-    return self.clients.openWindow('/');
+    return self.clients.openWindow(self.registration.scope);
   }));
 });
